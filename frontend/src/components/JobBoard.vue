@@ -30,41 +30,23 @@
         </div>
         <div class="field">
           <label>招聘类别</label>
-          <select v-model="filters.category" class="select">
-            <option value="">全部类别</option>
-            <option v-for="item in options.categories" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <SearchableSelect v-model="filters.category" :options="options.categories" all-label="全部类别" />
         </div>
         <div class="field">
           <label>公司 / 单位</label>
-          <select v-model="filters.company" class="select">
-            <option value="">全部单位</option>
-            <option v-for="item in options.companies" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <SearchableSelect v-model="filters.company" :options="options.companies" all-label="全部单位" />
         </div>
         <div class="field">
           <label>工作地点</label>
-          <select v-model="filters.location" class="select">
-            <option value="">全部城市</option>
-            <option v-for="item in options.locations" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <SearchableSelect v-model="filters.location" :options="cityOptions" all-label="全部城市" search-placeholder="输入全国地市名称搜索" />
         </div>
         <div class="field">
           <label>岗位学历要求</label>
-          <select v-model="filters.education" class="select">
-            <option value="">不限要求</option>
-            <option v-for="item in options.educations" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <SearchableSelect v-model="filters.education" :options="options.educations" all-label="不限要求" />
         </div>
         <div class="field">
           <label>我的学历（只看可投递）</label>
-          <select v-model="filters.my_education" class="select">
-            <option value="">不按学历过滤</option>
-            <option value="大专">大专</option>
-            <option value="本科">本科</option>
-            <option value="硕士">硕士</option>
-            <option value="博士">博士</option>
-          </select>
+          <SearchableSelect v-model="filters.my_education" :options="myEducationOptions" all-label="不按学历过滤" :allow-free-input="false" />
         </div>
         <div class="field">
           <label>专业要求（多个用逗号分隔）</label>
@@ -72,19 +54,17 @@
         </div>
         <div class="field">
           <label>经验要求</label>
-          <select v-model="filters.experience" class="select">
-            <option value="">不限经验</option>
-            <option v-for="item in options.experiences" :key="item" :value="item">{{ item }}</option>
-          </select>
+          <SearchableSelect v-model="filters.experience" :options="options.experiences" all-label="不限经验" :allow-free-input="false" />
         </div>
         <div class="field">
           <label>排序方式</label>
-          <select v-model="filters.sort" class="select" @change="loadJobs(1)">
-            <option value="publish_date">按发布时间</option>
-            <option value="created_at">按入库时间</option>
-            <option value="updated_at">按更新时间</option>
-            <option value="company">按单位名称</option>
-          </select>
+          <SearchableSelect
+            :model-value="filters.sort"
+            :options="sortOptions"
+            :allow-clear="false"
+            :allow-free-input="false"
+            @update:model-value="onSortChange"
+          />
         </div>
         <div class="field" style="justify-content: flex-end">
           <div class="filter-actions">
@@ -173,9 +153,19 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api'
+import { cityOptions } from '../cities'
+import SearchableSelect from './SearchableSelect.vue'
 
 const props = defineProps({ refreshKey: { type: Number, default: 0 } })
 const emit = defineEmits(['toast', 'changed'])
+
+const myEducationOptions = ['大专', '本科', '硕士', '博士']
+const sortOptions = [
+  { label: '按发布时间', value: 'publish_date' },
+  { label: '按入库时间', value: 'created_at' },
+  { label: '按更新时间', value: 'updated_at' },
+  { label: '按单位名称', value: 'company' },
+]
 
 const defaultFilters = () => ({
   keyword: '', category: '', company: '', location: '', education: '',
@@ -237,6 +227,11 @@ function resetFilters() {
 
 function toggleOrder() {
   filters.order = filters.order === 'desc' ? 'asc' : 'desc'
+  loadJobs(1)
+}
+
+function onSortChange(value) {
+  filters.sort = value
   loadJobs(1)
 }
 

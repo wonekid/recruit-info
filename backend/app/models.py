@@ -26,6 +26,9 @@ class Job(Base):
     education_level = Column(Integer, default=0)
     major = Column(String(512), default="")
     experience = Column(String(128), default="")
+    # 由经验要求文本解析出的最低/最高年限（0 表示未明确），用于统一档位筛选
+    experience_min = Column(Integer, default=0)
+    experience_max = Column(Integer, default=0)
     salary = Column(String(128), default="")
     job_type = Column(String(64), default="")
     description = Column(Text, default="")

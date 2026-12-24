@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -35,7 +35,13 @@ def get_db():
 
 
 def init_db():
-    """建表"""
+    """建表并兼容旧库补充新增列"""
     from . import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    # 兼容已存在的数据库：为 jobs 表补充经验年限解析列
+    columns = {col["name"] for col in inspect(engine).get_columns("jobs")}
+    with engine.begin() as conn:
+        for column in ("experience_min", "experience_max"):
+            if column not in columns:
+                conn.execute(text(f"ALTER TABLE jobs ADD COLUMN {column} INTEGER DEFAULT 0"))

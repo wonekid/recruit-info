@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .crawler.presets import DEFAULT_SOURCES, DEFAULT_TASK
 from .crawler.runner import crawl_sources
 from .models import CrawlTask, Job, Source
-from .utils import json_loads
+from .utils import json_loads, parse_experience_years
 
 
 def _cleanup_demo_data(db: Session) -> None:
@@ -44,8 +44,24 @@ def _cleanup_demo_data(db: Session) -> None:
     db.commit()
 
 
+def _backfill_experience(db: Session) -> None:
+    """兼容旧库：为已入库岗位补充解析后的经验年限"""
+    jobs = db.query(Job).filter(Job.experience_min == 0, Job.experience_max == 0).all()
+    changed = False
+    for job in jobs:
+        low, high = parse_experience_years(job.experience or "")
+        if low == 0 and high == 0:
+            low, high = parse_experience_years(job.description or "")
+        if low or high:
+            job.experience_min, job.experience_max = low, high
+            changed = True
+    if changed:
+        db.commit()
+
+
 def seed_data(db: Session) -> None:
     _cleanup_demo_data(db)
+    _backfill_experience(db)
 
     existing = {s.code: s for s in db.query(Source).all()}
     created: list[Source] = []

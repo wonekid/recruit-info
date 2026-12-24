@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..models import CrawlLog, Job, Source
-from ..utils import hash_job, infer_education_level, json_loads
+from ..utils import hash_job, infer_education_level, json_loads, parse_experience_years
 from .base import build_crawler
 
 
@@ -33,6 +33,10 @@ def crawl_source(db: Session, source: Source, task_id: int | None = None) -> dic
                 continue
             seen_keys.add(key)
             education = item.education or ""
+            experience = item.experience or ""
+            exp_min, exp_max = parse_experience_years(experience)
+            if exp_min == 0 and exp_max == 0:
+                exp_min, exp_max = parse_experience_years(item.description or "")
             values = {
                 "title": title,
                 "company": company,
@@ -44,7 +48,9 @@ def crawl_source(db: Session, source: Source, task_id: int | None = None) -> dic
                 "education": education,
                 "education_level": infer_education_level(education),
                 "major": item.major,
-                "experience": item.experience,
+                "experience": experience,
+                "experience_min": exp_min,
+                "experience_max": exp_max,
                 "salary": item.salary,
                 "job_type": item.job_type,
                 "description": item.description,

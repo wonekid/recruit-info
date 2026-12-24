@@ -8,11 +8,15 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import CrawlLog, Job
-from ..utils import job_to_dict
+from ..utils import EXPERIENCE_OPTIONS, job_to_dict
 
 router = APIRouter(prefix="/api/jobs", tags=["岗位"])
 
 EDUCATION_LEVELS = {"大专": 1, "本科": 2, "硕士": 3, "博士": 4}
+CITY_SUFFIXES = (
+    "特别行政区", "维吾尔自治区", "回族自治区", "壮族自治区", "自治区",
+    "自治州", "地区", "盟", "省", "市",
+)
 SORT_COLUMNS = {
     "publish_date": Job.publish_date,
     "created_at": Job.created_at,
@@ -23,6 +27,15 @@ SORT_COLUMNS = {
 
 def _split_keywords(text: str) -> list[str]:
     return [part.strip() for part in re.split(r"[,，、;；\s]+", text or "") if part.strip()]
+
+
+def _normalize_city(text: str) -> str:
+    """去掉行政区后缀，得到可匹配多工作地点字段的城市关键词"""
+    value = (text or "").strip()
+    for suffix in CITY_SUFFIXES:
+        if value.endswith(suffix) and len(value) > len(suffix):
+            return value[: -len(suffix)]
+    return value
 
 
 @router.get("")
@@ -58,17 +71,45 @@ def list_jobs(
             )
         )
     if category:
-        query = query.filter(Job.category == category)
+        query = query.filter(Job.category.like(f"%{category}%"))
     if company:
-        query = query.filter(Job.company == company)
+        query = query.filter(Job.company.like(f"%{company}%"))
     if source_id:
         query = query.filter(Job.source_id == source_id)
-    if location:
-        query = query.filter(Job.location.like(f"%{location}%"))
-    if experience:
-        query = query.filter(Job.experience.like(f"%{experience}%"))
+    if location.strip():
+        # 按城市关键词包含匹配，兼容「上海市」「上海」「中国/上海」以及「北京/上海/杭州/深圳」等多地点写法
+        loc = location.strip()
+        core = _normalize_city(loc)
+        conditions = [Job.location.like(f"%{loc}%")]
+        if core and core != loc:
+            conditions.append(Job.location.like(f"%{core}%"))
+        query = query.filter(or_(*conditions))
+    if experience.strip():
+        exp = experience.strip()
+        if exp == "应届生":
+            query = query.filter(or_(
+                Job.experience.like("%应届%"), Job.experience.like("%在校%"),
+                Job.experience.like("%实习%"), Job.experience.like("%无经验%"),
+            ))
+        elif exp == "1年以内":
+            query = query.filter(or_(
+                Job.experience_max == 1,
+                Job.experience.like("%1年以内%"), Job.experience.like("%1年以下%"),
+            ))
+        elif exp.endswith("年以上") and exp[:-3].isdigit():
+            # 选「1年以上」时，要求最低年限 >= 1 年且写法各异的岗位均应命中
+            years = int(exp[:-3])
+            query = query.filter(or_(
+                Job.experience_min >= years,
+                Job.experience.like(f"%{years}年以上"),
+                Job.experience.like(f"%{years}年及以上"),
+                Job.experience.like(f"%{years}-"),
+                Job.experience.like(f"%{years}~"),
+            ))
+        else:
+            query = query.filter(Job.experience.like(f"%{exp}%"))
     if education:
-        if education == "不限":
+        if education == "不限经验":
             query = query.filter(Job.education_level == 0)
         else:
             query = query.filter(Job.education.like(f"%{education}%"))
@@ -131,7 +172,7 @@ def filter_options(db: Session = Depends(get_db)):
         "companies": distinct(Job.company),
         "locations": distinct(Job.location),
         "educations": distinct(Job.education),
-        "experiences": distinct(Job.experience),
+        "experiences": EXPERIENCE_OPTIONS,
     }
 
 
