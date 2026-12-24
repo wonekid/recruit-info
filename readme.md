@@ -11,7 +11,7 @@
 | 层 | 技术 |
 | --- | --- |
 | 前端 | Vue 3 + Vite |
-| 后端 | Python 3.12 + FastAPI + SQLAlchemy + APScheduler + requests + BeautifulSoup4 |
+| 后端 | Python 3.10+ + FastAPI + SQLAlchemy + APScheduler + requests + BeautifulSoup4 + cryptography |
 | 数据库 | SQLite（默认 `backend/data/recruit.db`，可用环境变量 `ZHAOPIN_DB_PATH` 覆盖） |
 
 ## 目录结构
@@ -21,37 +21,65 @@ zhaopin-clawer/
 ├── backend/
 │   ├── requirements.txt          # Python 依赖
 │   ├── data/                     # SQLite 数据库文件（首次启动自动生成）
-│   ├── tests/test_api.py         # 接口端到端测试
+│   ├── tests/test_api.py         # 离线接口端到端测试
 │   └── app/
 │       ├── main.py               # FastAPI 入口，自动初始化并挂载前端构建产物
 │       ├── database.py           # 数据库引擎与会话
 │       ├── models.py             # 岗位、数据源、定时任务、抓取日志 4 张表
 │       ├── schemas.py            # 请求/响应模型
-│       ├── utils.py              # 去重哈希、学历等级推断、序列化等
-│       ├── seed.py               # 首次启动初始化内置数据源与演示岗位
+│       ├── utils.py              # 去重哈希、学历等级推断、序列化
+│       ├── seed.py               # 初始化内置真实数据源、定时任务与首次抓取
 │       ├── scheduler.py          # APScheduler 定时任务调度
 │       ├── crawler/
-│       │   ├── base.py           # 抓取基类与 json/html/demo 配置化抓取器
-│       │   ├── demo_data.py      # 内置演示岗位数据（30 条）
-│       │   ├── presets.py        # 内置数据源预设与默认定时任务
-│       │   └── runner.py         # 抓取执行器：去重入库 + 执行日志
+│       │   ├── base.py           # 抓取基类与 provider/json/html 配置化抓取器
+│       │   ├── runner.py         # 抓取执行器：去重入库 + 执行日志
+│       │   ├── presets.py        # 内置真实数据源预设
+│       │   ├── demo_data.py      # 可选离线测试数据源（默认不启用）
+│       │   └── providers/        # 各官网专用真实适配器
+│       │       ├── bigtech.py    # 腾讯、字节、百度、美团、阿里、京东
+│       │       ├── huawei.py     # 华为招聘官网
+│       │       ├── moka.py       # Moka 招聘系统（DeepSeek、月之暗面、智谱 AI）
+│       │       ├── guopin.py     # 国聘网（含官网签名还原）
+│       │       ├── institution.py# 中国公共招聘网事业单位公开招聘
+│       │       └── helpers.py    # 字段与学历/专业/经验解析
 │       └── routers/
 │           ├── jobs.py           # 岗位查询、筛选、统计、详情
 │           ├── sources.py        # 数据源管理与抓取
 │           └── tasks.py          # 定时任务与执行日志
 └── frontend/
-    ├── package.json              # 前端依赖与脚本
+    ├── package.json
     ├── vite.config.js            # 开发代理 /api -> 127.0.0.1:8000
-    ├── dist/                     # 前端构建产物（npm run build 生成）
+    ├── dist/                     # 前端构建产物
     └── src/
-        ├── api.js                # 接口请求封装
-        ├── App.vue               # 顶部导航、全局抓取与提示
-        ├── style.css             # 全局样式
+        ├── api.js
+        ├── App.vue
+        ├── style.css
         └── components/
             ├── JobBoard.vue      # 岗位展示与筛选
             ├── SourceManager.vue # 数据源管理
             └── TaskManager.vue   # 定时任务与日志
 ```
+
+## 已接入的真实招聘数据源
+
+内置 12 个数据源均直连对应官网公开接口，默认启用，首次启动会自动抓取真实岗位（约 700 条，可通过各数据源配置的 `max_pages` / `max_jobs` 调整抓取量）：
+
+| 数据源 | 类别 | 官网来源 |
+| --- | --- | --- |
+| 腾讯招聘 | 大厂 | `careers.tencent.com` 岗位查询接口 |
+| 字节跳动招聘 | 大厂 | `jobs.bytedance.com` 岗位搜索接口 |
+| 百度招聘 | 大厂 | `talent.baidu.com` 社招岗位接口 |
+| 美团招聘 | 大厂 | `zhaopin.meituan.com` 社招岗位接口 |
+| 阿里巴巴招聘 | 大厂 | `talent.alibaba.com` 岗位搜索接口 |
+| 京东招聘 | 大厂 | `zhaopin.jd.com` 社招岗位接口 |
+| 华为招聘 | 大厂 | `career.huawei.com` 社招岗位分页接口 |
+| DeepSeek 招聘 | 大厂 | `talent.deepseek.com`（Moka 招聘系统，AES 解密） |
+| 月之暗面招聘 | 大厂 | Moka 招聘系统 |
+| 智谱 AI 招聘 | 大厂 | Moka 招聘系统 |
+| 国聘网 | 国聘网 | `iguopin.com` 岗位推荐接口（还原官网签名） |
+| 中国公共招聘网·事业单位公开招聘 | 事业单位 | 人社部 `job.mohrss.gov.cn` 公开招聘公告 |
+
+系统升级时会自动清理旧版本内置的演示数据源与演示岗位，并保留用户自定义数据源与历史岗位。
 
 ## 环境准备与安装
 
@@ -83,6 +111,8 @@ cd ../backend && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 接口文档：`http://127.0.0.1:8000/docs`
 
+首次启动会执行建表、写入内置数据源与默认定时任务，并抓取一次所有启用的真实数据源，因此页面打开后即可看到真实岗位。抓取耗时取决于网络，通常在 20 秒内完成。
+
 ### 方式二：前后端分别开发
 
 ```bash
@@ -95,8 +125,6 @@ cd frontend && npm run dev
 
 访问 `http://127.0.0.1:5173`。
 
-首次启动会自动建表、写入内置数据源与默认定时任务，并抓取一次已启用的演示数据源，因此页面打开后即可看到 30 条岗位数据。
-
 ## 使用说明
 
 ### 1. 岗位广场
@@ -107,9 +135,9 @@ cd frontend && npm run dev
 
 ### 2. 数据源管理
 
-* 内置 3 个开箱可用的演示数据源（大厂、国聘网、事业单位各一个），以及腾讯、阿里、字节、华为、国聘网、事业单位官网 6 个接入模板（默认停用）。
 * 支持启用/停用、立即抓取、编辑抓取配置、新增与删除数据源；删除数据源会保留已抓取的历史岗位。
-* 顶部「立即抓取全部」会执行所有已启用数据源。
+* 顶部「立即抓取全部」会执行所有已启用数据源，并展示每个数据源的抓取状态、最近抓取时间与结果消息。
+* 学历等级（大专 1、本科 2、硕士 3、博士 4、不限 0）由任职要求文本自动推断，用于「我的学历」可投递筛选；岗位按 `url + title + company` 去重。
 
 ### 3. 定时任务
 
@@ -122,31 +150,34 @@ cd frontend && npm run dev
 
 每个数据源的 `config` 为 JSON，支持三种模式：
 
-### demo 模式
+### provider 模式（内置官网适配器）
 
-使用内置演示岗位池，适合体验与联调：
+按 `provider` 名称调用 `backend/app/crawler/providers/` 中的专用适配器，可配置抓取页数与条数：
 
 ```json
 {
-  "mode": "demo",
-  "source_code": "demo_bigtech",
-  "category": "大厂",
-  "simulate_new": false
+  "mode": "provider",
+  "provider": "tencent",
+  "page_size": 50,
+  "max_pages": 2,
+  "max_jobs": 80,
+  "keyword": ""
 }
 ```
 
-将 `simulate_new` 设为 `true` 可在每次抓取时模拟产生一条新岗位，用于验证定时任务增量入库效果。
+已注册适配器：`tencent`、`bytedance`、`baidu`、`meituan`、`alibaba`、`jd`、`huawei`、`moka`、`guopin`、`institution_mohrss`。其中 `moka` 还支持配置 `org_id` / `site_id` / `company` 接入其他 Moka 租户。
 
-### json 模式
+招聘官网的页面结构、接口字段与风控策略可能调整；若某个数据源抓取失败，可在执行日志中查看原因，并更新对应适配器或改用 json / html 模式配置。
 
-适用于返回 JSON 的招聘接口：
+### json 模式（自定义 JSON 接口）
 
 ```json
 {
   "mode": "json",
   "url": "https://example.com/api/jobs",
-  "method": "GET",
-  "params": {"page": 1, "size": 20},
+  "method": "POST",
+  "body": {"page": 1},
+  "headers": {"X-Token": "..."},
   "list_path": "data.list",
   "page_param": "page",
   "page_start": 1,
@@ -164,12 +195,10 @@ cd frontend && npm run dev
 ```
 
 * `list_path`：岗位数组在响应 JSON 中的点号路径；`field_map`：目标字段到接口字段的映射（支持点号路径或数组按优先级取值）。
-* `static_fields`：为每条岗位补齐固定值；`page_param` / `page_start` / `max_pages` 控制分页。
-* 可额外设置 `headers`、`timeout`、`retries`、`method: "POST"` 与 `body`。
+* `page_param` / `page_start` / `max_pages` 控制分页；`static_fields` 为每条岗位补齐固定值。
+* 若接口需要表单提交，可配置 `"method": "POST"` 与 `"data": {...}`。
 
-### html 模式
-
-适用于服务端渲染的招聘列表页，使用 CSS 选择器提取：
+### html 模式（自定义页面解析）
 
 ```json
 {
@@ -184,7 +213,7 @@ cd frontend && npm run dev
     "location": {"selector": ".city", "attr": "text"},
     "url": {"selector": ".title a", "attr": "href"}
   },
-  "static_fields": {"category": "国聘网"},
+  "static_fields": {"category": "事业单位"},
   "detail": {"selector": ".job-description", "field": "description"}
 }
 ```
@@ -192,19 +221,13 @@ cd frontend && npm run dev
 * `item_selector`：单条岗位容器的选择器；`field_map` 每项支持 `selector`、`attr`（`text` 或 HTML 属性名）、可选 `regex` 提取。
 * `detail`：可选，按 `item.url` 抓取详情页并写入 `field` 指定字段。
 
-### 关于真实站点接入
-
-大厂、国聘网与事业单位官网的页面结构、接口字段和反爬策略会持续变化，且不少站点依赖前端动态渲染。内置的真实站点条目为**可编辑的接入模板（默认停用）**，并非开箱即抓。实际接入时请按目标站点当前页面或公开接口，在「编辑配置」中调整 `url`、`list_path` / `item_selector` 与 `field_map` 后启用，并通过「立即抓取」和执行日志核对结果。
-
-岗位按 `url + title + company` 生成唯一指纹去重：重复抓取时已存在岗位会被更新，不会重复入库；学历等级（大专 1、本科 2、硕士 3、博士 4、不限 0）由学历要求文本自动推断，用于「我的学历」可投递筛选。
-
 ## 运行测试
 
-使用独立临时 SQLite 数据库，不影响本地数据：
+使用独立临时 SQLite 数据库，不依赖外网：
 
 ```bash
 cd backend
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-测试覆盖首页与静态资源、岗位筛选与分页、去重抓取、数据源增删改、定时任务执行与校验、执行日志。
+测试覆盖首页与静态资源、内置真实数据源与适配器注册、去重抓取、岗位筛选与分页、数据源增删改、定时任务执行与校验、执行日志。

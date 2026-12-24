@@ -80,6 +80,8 @@ class BaseCrawler:
         timeout = self.config.get("timeout", 15)
         retries = self.config.get("retries", 2)
         method = kwargs.pop("method", "GET").upper()
+        body = kwargs.pop("json", None)
+        form = kwargs.pop("data", None)
         last_error: Exception | None = None
         for attempt in range(retries + 1):
             try:
@@ -88,6 +90,8 @@ class BaseCrawler:
                     url,
                     headers=headers,
                     timeout=timeout,
+                    json=body,
+                    data=form,
                     **kwargs,
                 )
                 response.raise_for_status()
@@ -106,7 +110,12 @@ class ConfigurableCrawler(BaseCrawler):
     """通过数据源 config 驱动的通用抓取器，支持 json / html / demo 三种模式"""
 
     def crawl(self) -> list[JobItem]:
-        mode = self.config.get("mode", "demo")
+        mode = self.config.get("mode", "provider")
+        if mode == "provider":
+            from .providers import get_provider
+
+            provider = get_provider(self.config.get("provider", ""))
+            return provider(self.config)
         if mode == "demo":
             from .demo_data import generate_demo_jobs
 

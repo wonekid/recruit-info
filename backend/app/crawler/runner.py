@@ -21,12 +21,17 @@ def crawl_source(db: Session, source: Source, task_id: int | None = None) -> dic
         config = json_loads(source.config, {})
         items = build_crawler(config).crawl()
         fetched = len(items)
+        prepared: list[tuple[str, dict[str, Any]]] = []
+        seen_keys: set[str] = set()
         for item in items:
             title = (item.title or "").strip()
             company = (item.company or config.get("company", "")).strip()
             if not title or not company:
                 continue
             key = hash_job(item.url, title, company)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
             education = item.education or ""
             values = {
                 "title": title,
@@ -47,14 +52,26 @@ def crawl_source(db: Session, source: Source, task_id: int | None = None) -> dic
                 "url": item.url,
                 "publish_date": item.publish_date,
             }
-            existing = db.query(Job).filter(Job.hash_key == key).first()
+            prepared.append((key, values))
+
+        keys = list(seen_keys)
+        existing_map: dict[str, Job] = {}
+        for start in range(0, len(keys), 500):
+            rows = db.query(Job).filter(Job.hash_key.in_(keys[start:start + 500])).all()
+            for row in rows:
+                existing_map[row.hash_key] = row
+
+        for key, values in prepared:
+            existing = existing_map.get(key)
             if existing:
                 for field_name, value in values.items():
                     setattr(existing, field_name, value)
                 existing.updated_at = datetime.now()
                 updated += 1
             else:
-                db.add(Job(hash_key=key, **values))
+                obj = Job(hash_key=key, **values)
+                db.add(obj)
+                existing_map[key] = obj
                 created += 1
         db.commit()
         message = f"抓取完成：{fetched} 条，新增 {created} 条，更新 {updated} 条"

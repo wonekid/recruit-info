@@ -1,8 +1,8 @@
 <template>
   <section>
     <div class="notice">
-      内置 3 个开箱可用的演示数据源；其余大厂、国聘网与事业单位官网为接入模板，默认关闭。
-      接入真实站点时请在「编辑配置」中按目标页面或接口填写 JSON 规则（支持 json / html / demo 三种模式）后再启用。
+      内置数据源均直连各招聘官网公开接口，首次启动会自动抓取真实岗位；可通过「立即抓取」更新数据。
+      需要新增官网时，可在「编辑配置」中按 provider / json / html 模式填写抓取规则。
     </div>
 
     <div class="card">
@@ -84,7 +84,7 @@
             <label>抓取配置（JSON）</label>
             <textarea v-model="form.configText" class="textarea" spellcheck="false"></textarea>
             <span style="font-size: 12px; color: var(--muted)">
-              demo：{"mode":"demo","source_code":"demo_bigtech"}；
+              provider：{"mode":"provider","provider":"tencent","max_pages":2}；
               json：{"mode":"json","url":"...","list_path":"...","field_map":{...}}；
               html：{"mode":"html","url":"...","item_selector":"...","field_map":{...}}
             </span>
